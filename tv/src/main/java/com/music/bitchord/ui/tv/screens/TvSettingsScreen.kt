@@ -42,6 +42,7 @@ import com.music.bitchord.ui.tv.dialogs.TvLyricsSourcesDialog
 import com.music.bitchord.ui.tv.dialogs.TvRefreshRateDialog
 import com.music.bitchord.ui.tv.dialogs.TvScrobbleDialog
 import com.music.bitchord.data.settings.TvAc3TranscodeMode
+import com.music.bitchord.data.settings.TvAc3UpmixMode
 import com.music.bitchord.data.settings.TvPlayerStyle
 import com.music.bitchord.ui.tv.dialogs.TvThemeDialog
 import com.music.bitchord.ui.tv.dialogs.TvUpdateDialog
@@ -80,6 +81,7 @@ fun TvSettingsScreen(
     val eqEnabled by AppSettings.equalizerEnabled.collectAsState()
     val spatial by TvSettings.spatialAudioEnabled.collectAsState()
     val ac3Transcode by TvSettings.tvAc3TranscodeMode.collectAsState()
+    val ac3Upmix by TvSettings.tvAc3UpmixMode.collectAsState()
     val loudness by AppSettings.loudnessNormalization.collectAsState()
     val usbDac by AppSettings.preferUsbDac.collectAsState()
     val syncedLyrics by AppSettings.syncedLyrics.collectAsState()
@@ -224,31 +226,54 @@ fun TvSettingsScreen(
                 )
             }
             item {
+                val blurbForTranscode: (TvAc3TranscodeMode) -> String = { m ->
+                    when (m) {
+                        TvAc3TranscodeMode.SURROUND ->
+                            "Encodes multichannel audio (Dolby Atmos E-AC-3) to 5.1 AC-3 for HDMI receivers."
+                        TvAc3TranscodeMode.ALL ->
+                            "Encodes all decoded audio (stereo and surround) to AC-3, as in DreamPlayer."
+                        TvAc3TranscodeMode.OFF ->
+                            "Sends decoded PCM audio without re-encoding to AC-3."
+                    }
+                }
                 TvListRow(
                     title = "Dolby Digital (AC-3) Transcode",
                     value = ac3Transcode.label,
-                    onFocused = {
-                        blurb = when (ac3Transcode) {
-                            TvAc3TranscodeMode.SURROUND ->
-                                "Encodes multichannel audio (Dolby Atmos E-AC-3) to 5.1 AC-3 for HDMI receivers."
-                            TvAc3TranscodeMode.ALL ->
-                                "Encodes all decoded audio (stereo and surround) to AC-3, as in DreamPlayer."
-                            TvAc3TranscodeMode.OFF ->
-                                "Sends decoded PCM audio without re-encoding to AC-3."
-                        }
-                    },
+                    onFocused = { blurb = blurbForTranscode(ac3Transcode) },
                     onClick = {
                         val modes = TvAc3TranscodeMode.entries
                         val next = modes[(ac3Transcode.ordinal + 1) % modes.size]
                         TvSettings.setTvAc3TranscodeMode(next)
-                        blurb = when (next) {
-                            TvAc3TranscodeMode.SURROUND ->
-                                "Encodes multichannel audio (Dolby Atmos E-AC-3) to 5.1 AC-3 for HDMI receivers."
-                            TvAc3TranscodeMode.ALL ->
-                                "Encodes all decoded audio (stereo and surround) to AC-3, as in DreamPlayer."
-                            TvAc3TranscodeMode.OFF ->
-                                "Sends decoded PCM audio without re-encoding to AC-3."
+                        blurb = blurbForTranscode(next)
+                    },
+                )
+            }
+            item {
+                val blurbForUpmix: (TvAc3UpmixMode) -> String = { u ->
+                    if (ac3Transcode == TvAc3TranscodeMode.OFF) {
+                        "Enable Dolby Digital (AC-3) Transcode first to upmix stereo music into 5.1 AC-3."
+                    } else {
+                        when (u) {
+                            TvAc3UpmixMode.OFF ->
+                                "Stereo songs play untouched or as 2.0 AC-3; only native surround outputs 5.1."
+                            TvAc3UpmixMode.MUSIC_MATRIX ->
+                                "Fast all-channel stereo matrix into 5.1 AC-3 (640 kbps) with centered vocals."
+                            TvAc3UpmixMode.PRO_LOGIC_MOVIE ->
+                                "Dolby Pro Logic / DTS Neo Cinema steering: locks dialogue/vocals to Center in 5.1."
+                            TvAc3UpmixMode.PRO_LOGIC_MUSIC ->
+                                "Dolby Pro Logic / DTS Neo Music steering: wide front stereo with smooth 5.1 rear hall ambience."
                         }
+                    }
+                }
+                TvListRow(
+                    title = "Stereo 5.1 Upmix",
+                    value = if (ac3Transcode == TvAc3TranscodeMode.OFF) "Off (AC-3 Off)" else ac3Upmix.label,
+                    onFocused = { blurb = blurbForUpmix(ac3Upmix) },
+                    onClick = {
+                        val modes = TvAc3UpmixMode.entries
+                        val next = modes[(ac3Upmix.ordinal + 1) % modes.size]
+                        TvSettings.setTvAc3UpmixMode(next)
+                        blurb = blurbForUpmix(next)
                     },
                 )
             }

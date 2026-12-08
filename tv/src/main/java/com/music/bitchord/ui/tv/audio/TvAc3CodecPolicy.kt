@@ -2,6 +2,7 @@ package com.music.bitchord.ui.tv.audio
 
 import androidx.media3.common.MimeTypes
 import com.music.bitchord.data.settings.TvAc3TranscodeMode
+import com.music.bitchord.data.settings.TvAc3UpmixMode
 
 /**
  * Pure codec/sink policy for BitChord TV's DreamPlayer-style AC-3 transcoding.
@@ -66,15 +67,32 @@ object TvAc3CodecPolicy {
         sampleRate: Int,
         pcmEncoding: Int,
         mode: TvAc3TranscodeMode,
+        upmixMode: TvAc3UpmixMode = TvAc3UpmixMode.OFF,
     ): Boolean {
         if (mode == TvAc3TranscodeMode.OFF) return false
         if (sampleRate <= 0 || channelCount <= 0) return false
         if (sampleMimeType != MimeTypes.AUDIO_RAW) return false
         if (Ac3Encoder.pcmBytesPerSample(pcmEncoding) <= 0) return false
         return when (mode) {
-            TvAc3TranscodeMode.SURROUND -> channelCount > 2
+            TvAc3TranscodeMode.SURROUND -> channelCount > 2 || upmixMode != TvAc3UpmixMode.OFF
             TvAc3TranscodeMode.ALL -> true
             TvAc3TranscodeMode.OFF -> false
+        }
+    }
+
+    /**
+     * Target AC-3 channel count: multichannel streams cap at 5.1 (`6ch`), and
+     * mono/stereo streams expand to 5.1 (`6ch`) when [upmixMode] is enabled.
+     */
+    fun outputChannelCount(
+        inputChannels: Int,
+        upmixMode: TvAc3UpmixMode = TvAc3UpmixMode.OFF,
+    ): Int {
+        val ch = inputChannels.coerceAtLeast(1)
+        return if (ch <= 2 && upmixMode != TvAc3UpmixMode.OFF) {
+            6
+        } else {
+            ch.coerceAtMost(6)
         }
     }
 }

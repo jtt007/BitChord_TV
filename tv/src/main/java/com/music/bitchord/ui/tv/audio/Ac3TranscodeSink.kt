@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.audio.AudioOffloadSupport
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import com.music.bitchord.data.settings.TvAc3TranscodeMode
+import com.music.bitchord.data.settings.TvAc3UpmixMode
 import com.music.bitchord.data.settings.TvSettings
 import java.nio.ByteBuffer
 
@@ -32,6 +33,7 @@ private const val TAG = "Ac3TranscodeSink"
 class Ac3TranscodeSink(
     delegate: AudioSink,
     private val modeProvider: () -> TvAc3TranscodeMode = { TvSettings.tvAc3TranscodeMode.value },
+    private val upmixProvider: () -> TvAc3UpmixMode = { TvSettings.tvAc3UpmixMode.value },
 ) : ForwardingAudioSink(delegate) {
 
     private var transcoding = false
@@ -62,13 +64,18 @@ class Ac3TranscodeSink(
         private const val AUDIO_DEADLOCK_FAILURES = 60
     }
 
-    private fun shouldTranscode(format: Format, mode: TvAc3TranscodeMode): Boolean =
+    private fun shouldTranscode(
+        format: Format,
+        mode: TvAc3TranscodeMode,
+        upmixMode: TvAc3UpmixMode,
+    ): Boolean =
         TvAc3CodecPolicy.shouldTranscodePcm(
             sampleMimeType = format.sampleMimeType,
             channelCount = format.channelCount,
             sampleRate = format.sampleRate,
             pcmEncoding = format.pcmEncoding,
             mode = mode,
+            upmixMode = upmixMode,
         )
 
     private fun isGeneralSupportedPcm(format: Format): Boolean =
@@ -90,7 +97,7 @@ class Ac3TranscodeSink(
                 false
             }
         }
-        if (shouldTranscode(format, mode)) return true
+        if (shouldTranscode(format, mode, upmixProvider())) return true
         if (isGeneralSupportedPcm(format)) return super.supportsFormat(format)
         if (mime?.startsWith("audio/") == true) return false
         return super.supportsFormat(format)
@@ -109,7 +116,7 @@ class Ac3TranscodeSink(
                 AudioSink.SINK_FORMAT_UNSUPPORTED
             }
         }
-        if (shouldTranscode(format, mode)) {
+        if (shouldTranscode(format, mode, upmixProvider())) {
             // Prefer PCM16 directly so FfmpegAudioRenderer and PrecisionAudioSink avoid
             // unnecessary float conversions, while still accepting 24/32-bit and float.
             return if (format.pcmEncoding == C.ENCODING_PCM_16BIT) {
@@ -150,8 +157,9 @@ class Ac3TranscodeSink(
 
         val inputFormat = audioSinkConfig.format
         val mode = modeProvider()
+        val upmixMode = upmixProvider()
         val bps = Ac3Encoder.pcmBytesPerSample(inputFormat.pcmEncoding)
-        if (!shouldTranscode(inputFormat, mode) || bps <= 0) {
+        if (!shouldTranscode(inputFormat, mode, upmixMode) || bps <= 0) {
             transcoding = false
             super.configure(audioSinkConfig)
             return
@@ -166,7 +174,7 @@ class Ac3TranscodeSink(
         inputSampleRate = inputFormat.sampleRate
         inputChannels = inputFormat.channelCount.coerceAtLeast(1)
         inputBytesPerSample = bps
-        pcmChannels = inputChannels.coerceAtMost(6)
+        pcmChannels = TvAc3CodecPolicy.outputChannelCount(inputChannels, upmixMode)
 
         val channelMask = AudioFormat.CHANNEL_OUT_STEREO
         val encodingCandidates = listOf(
@@ -220,13 +228,14 @@ class Ac3TranscodeSink(
             return
         }
 
-        val handle = Ac3Encoder.nativeOpen(
+        val handle = Ac3Encoder.nativeOpenWithUpmix(
             inSampleRate = inputSampleRate,
             inChannels = inputChannels,
             inEncoding = inputFormat.pcmEncoding,
             outSampleRate = selectedRate,
             outChannels = pcmChannels,
             bitRate = Ac3Encoder.bitRateFor(pcmChannels),
+            upmixMode = upmixMode.nativeId,
         )
         if (handle == 0L) {
             Log.w(TAG, "AC3 encoder open failed - falling back to delegate PCM sink")
@@ -246,7 +255,7 @@ class Ac3TranscodeSink(
         Log.i(
             TAG,
             "transcoding PCM ${inputSampleRate}Hz/${inputChannels}ch/enc=${inputFormat.pcmEncoding} -> " +
-                "AC3 ${pcmSampleRate}Hz/${pcmChannels}ch ${if (selectedIec) "IEC61937" else "RAW"} " +
+                "AC3 ${pcmSampleRate}Hz/${pcmChannels}ch upmix=$upmixMode ${if (selectedIec) "IEC61937" else "RAW"} " +
                 "(enc=$selectedEnc, buf=$selectedBufSize)",
         )
     }

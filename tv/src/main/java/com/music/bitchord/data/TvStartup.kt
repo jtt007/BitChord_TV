@@ -9,6 +9,7 @@ import com.music.bitchord.ui.tv.DeviceType
 import com.music.bitchord.ui.tv.audio.Ac3Encoder
 import com.music.bitchord.ui.tv.audio.Ac3TranscodeSink
 import com.music.bitchord.ui.tv.audio.TvAc3CodecPolicy
+import kotlinx.coroutines.flow.combine
 
 /**
  * Runs once at process start, before any activity or the playback service, so
@@ -26,7 +27,10 @@ class TvStartup : Initializer<Unit> {
             TvAc3CodecPolicy.shouldPreferFfmpegDecoder(mimeType, TvSettings.tvAc3TranscodeMode.value) &&
                 Ac3Encoder.ensureLoaded()
         }
-        PlaybackServiceHooks.outputReconfigFlow = TvSettings.tvAc3TranscodeMode
+        PlaybackServiceHooks.outputReconfigFlow = combine(
+            TvSettings.tvAc3TranscodeMode,
+            TvSettings.tvAc3UpmixMode,
+        ) { mode, upmix -> mode to upmix }
         // A looping canvas clip at 24 fps is plenty behind the player and spares the TV GPU.
         if (DeviceType.isTv(context)) CanvasPlaybackLimits.maxFrameRate = 24
     }

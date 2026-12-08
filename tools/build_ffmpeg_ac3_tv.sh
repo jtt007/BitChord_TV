@@ -38,7 +38,7 @@ build_abi() {
   local prefix
   prefix="$(pwd)/$OUT/$abi"
   mkdir -p "$prefix"
-  if [ -f "$prefix/lib/libavcodec.a" ] && [ -f "$prefix/lib/libswresample.a" ] && [ -f "$prefix/.tag" ] && [ "$(cat "$prefix/.tag")" = "$FFMPEG_TAG" ]; then
+  if [ -f "$prefix/lib/libavfilter.a" ] && [ -f "$prefix/lib/libavcodec.a" ] && [ -f "$prefix/lib/libswresample.a" ] && [ -f "$prefix/.tag" ] && [ "$(cat "$prefix/.tag")" = "$FFMPEG_TAG" ]; then
     echo "$abi: already at $FFMPEG_TAG, skipping"
     return 0
   fi
@@ -53,14 +53,15 @@ build_abi() {
       --target-os=android --arch="$arch" --cpu=generic \
       --cc="$TOOLCHAIN/$clang" --enable-cross-compile \
       --disable-everything --enable-encoder=ac3_fixed \
-      --enable-avcodec --enable-avutil --enable-swresample \
+      --enable-avcodec --enable-avutil --enable-swresample --enable-avfilter \
+      --enable-filter=abuffer,abuffersink,aformat,aresample,surround \
       --disable-programs --disable-doc --disable-network \
-      --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale \
+      --disable-avdevice --disable-avformat --disable-swscale \
       --disable-x86asm --disable-asm \
       --disable-shared --enable-static --enable-pic \
       --prefix="$prefix" $extra
     make -j"$(nproc 2>/dev/null || echo 4)" \
-      libavcodec/libavcodec.a libavutil/libavutil.a libswresample/libswresample.a
+      libavfilter/libavfilter.a libavcodec/libavcodec.a libavutil/libavutil.a libswresample/libswresample.a
     make install-headers install-libs
   )
   echo "$FFMPEG_TAG" > "$prefix/.tag"

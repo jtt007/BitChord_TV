@@ -3,6 +3,7 @@ package com.music.bitchord.ui.tv.audio
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import com.music.bitchord.data.settings.TvAc3TranscodeMode
+import com.music.bitchord.data.settings.TvAc3UpmixMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -114,5 +115,35 @@ class TvAc3TranscodeTest {
         assertEquals(listOf(48_000), Ac3Encoder.candidateAc3SampleRates(48_000))
         assertEquals(listOf(44_100, 48_000), Ac3Encoder.candidateAc3SampleRates(44_100))
         assertEquals(listOf(48_000), Ac3Encoder.candidateAc3SampleRates(96_000))
+    }
+
+    @Test
+    fun `stereo 5_1 upmix expands mono and stereo cleanly when AC-3 transcode is active`() {
+        assertEquals(2, TvAc3CodecPolicy.outputChannelCount(2, TvAc3UpmixMode.OFF))
+        assertEquals(6, TvAc3CodecPolicy.outputChannelCount(2, TvAc3UpmixMode.MUSIC_MATRIX))
+        assertEquals(6, TvAc3CodecPolicy.outputChannelCount(1, TvAc3UpmixMode.PRO_LOGIC_MOVIE))
+        assertEquals(6, TvAc3CodecPolicy.outputChannelCount(2, TvAc3UpmixMode.PRO_LOGIC_MUSIC))
+        assertEquals(6, TvAc3CodecPolicy.outputChannelCount(8, TvAc3UpmixMode.OFF))
+
+        assertTrue(
+            TvAc3CodecPolicy.shouldTranscodePcm(
+                sampleMimeType = MimeTypes.AUDIO_RAW,
+                channelCount = 2,
+                sampleRate = 48_000,
+                pcmEncoding = C.ENCODING_PCM_16BIT,
+                mode = TvAc3TranscodeMode.SURROUND,
+                upmixMode = TvAc3UpmixMode.PRO_LOGIC_MUSIC,
+            ),
+        )
+        assertFalse(
+            TvAc3CodecPolicy.shouldTranscodePcm(
+                sampleMimeType = MimeTypes.AUDIO_RAW,
+                channelCount = 2,
+                sampleRate = 48_000,
+                pcmEncoding = C.ENCODING_PCM_16BIT,
+                mode = TvAc3TranscodeMode.OFF,
+                upmixMode = TvAc3UpmixMode.PRO_LOGIC_MUSIC,
+            ),
+        )
     }
 }

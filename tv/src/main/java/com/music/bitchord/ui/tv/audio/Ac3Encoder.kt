@@ -39,6 +39,16 @@ object Ac3Encoder {
         bitRate: Int,
     ): Long
 
+    external fun nativeOpenWithUpmix(
+        inSampleRate: Int,
+        inChannels: Int,
+        inEncoding: Int,
+        outSampleRate: Int,
+        outChannels: Int,
+        bitRate: Int,
+        upmixMode: Int,
+    ): Long
+
     external fun nativeEncode(handle: Long, pcm: ByteArray, samplesPerChannel: Int): ByteArray?
 
     external fun nativeFlush(handle: Long)

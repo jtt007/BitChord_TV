@@ -29,6 +29,21 @@ enum class TvAc3TranscodeMode(val label: String) {
     OFF("Off"),
 }
 
+/** How stereo/mono audio is expanded to 5.1 AC-3 (`640 kbps`) when AC-3 transcoding is active. */
+enum class TvAc3UpmixMode(val label: String, val nativeId: Int) {
+    /** Keeps stereo as 2.0 AC-3 (`320 kbps`). Only multichannel sources output 5.1. */
+    OFF("Off", 0),
+
+    /** Fast `libswresample` linear matrix ("All-Channel Stereo": full fronts, centered vocals, stereo surrounds). */
+    MUSIC_MATRIX("Music Matrix", 1),
+
+    /** FFmpeg `af_surround` active RDFT steering voiced for cinema dialogue lock (DPL II / Neo:6 Movie style). */
+    PRO_LOGIC_MOVIE("Pro Logic Movie", 2),
+
+    /** FFmpeg `af_surround` active RDFT steering voiced for wide front stereo + hall surrounds (DPL II / Neo:6 Music style). */
+    PRO_LOGIC_MUSIC("Pro Logic Music", 3),
+}
+
 /**
  * The Android TV app's own preferences. They live in the same preferences file
  * as [AppSettings] — `bitchord_settings` — under `tv_`-prefixed keys, so the
@@ -54,6 +69,7 @@ object TvSettings {
     val tvNavLayout = MutableStateFlow("left_rail")
     val tvPlayerStyle = MutableStateFlow(TvPlayerStyle.DEFAULT)
     val tvAc3TranscodeMode = MutableStateFlow(TvAc3TranscodeMode.SURROUND)
+    val tvAc3UpmixMode = MutableStateFlow(TvAc3UpmixMode.OFF)
 
     /** UI density/scale multiplier for the TV layout: 0.8 (Small) → 1.0 (Normal) → 1.2 (Large) → 1.4 (XL). */
     val tvUiScale = MutableStateFlow(1.0f)
@@ -84,6 +100,11 @@ object TvSettings {
                 prefs.getString(KEY_TV_AC3_TRANSCODE_MODE, null) ?: TvAc3TranscodeMode.SURROUND.name,
             )
         }.getOrDefault(TvAc3TranscodeMode.SURROUND)
+        tvAc3UpmixMode.value = runCatching {
+            TvAc3UpmixMode.valueOf(
+                prefs.getString(KEY_TV_AC3_UPMIX_MODE, null) ?: TvAc3UpmixMode.OFF.name,
+            )
+        }.getOrDefault(TvAc3UpmixMode.OFF)
     }
 
     fun init(context: Context) {
@@ -185,6 +206,11 @@ object TvSettings {
     fun setTvAc3TranscodeMode(mode: TvAc3TranscodeMode) {
         tvAc3TranscodeMode.value = mode
         save { putString(KEY_TV_AC3_TRANSCODE_MODE, mode.name) }
+    }
+
+    fun setTvAc3UpmixMode(mode: TvAc3UpmixMode) {
+        tvAc3UpmixMode.value = mode
+        save { putString(KEY_TV_AC3_UPMIX_MODE, mode.name) }
     }
 
     /**
@@ -325,4 +351,5 @@ object TvSettings {
     private const val KEY_TV_NAV_LAYOUT = "tv_nav_layout"
     private const val KEY_TV_PLAYER_STYLE = "tv_player_style"
     private const val KEY_TV_AC3_TRANSCODE_MODE = "tv_ac3_transcode_mode"
+    private const val KEY_TV_AC3_UPMIX_MODE = "tv_ac3_upmix_mode"
 }
