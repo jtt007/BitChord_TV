@@ -1,0 +1,118 @@
+package com.music.bitchord.ui.tv.audio
+
+import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
+import com.music.bitchord.data.settings.TvAc3TranscodeMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Unit tests for TV-only AC-3 transcoding policy and IEC 61937 burst packing. */
+class TvAc3TranscodeTest {
+
+    @Test
+    fun `iec61937 packer writes little-endian sync header and byte-swapped AC3 payload`() {
+        val frame = byteArrayOf(0x0B, 0x77, 0x10, 0x20, 0x30, 0x05, 0x60, 0x70)
+        val packed = packAc3Iec61937(frame)
+        assertEquals(0x72.toByte(), packed[0])
+        assertEquals(0xF8.toByte(), packed[1])
+        assertEquals(0x1F.toByte(), packed[2])
+        assertEquals(0x4E.toByte(), packed[3])
+        assertEquals(0x01.toByte(), packed[4])
+        assertEquals(0x05.toByte(), packed[5])
+        assertEquals(0x40.toByte(), packed[6])
+        assertEquals(0x00.toByte(), packed[7])
+        assertEquals(16, packed.size)
+        assertEquals(0x77.toByte(), packed[8])
+        assertEquals(0x0B.toByte(), packed[9])
+    }
+
+    @Test
+    fun `iec61937 packer pads odd-sized frame to even length`() {
+        val frame = byteArrayOf(0x0B, 0x77, 0x55)
+        val packed = packAc3Iec61937(frame)
+        assertEquals(12, packed.size)
+        assertEquals(0x18.toByte(), packed[6])
+        assertEquals(0x00.toByte(), packed[7])
+        assertEquals(0x00.toByte(), packed[11])
+    }
+
+    @Test
+    fun `surround mode prefers FFmpeg for E-AC-3 JOC and E-AC-3`() {
+        assertTrue(TvAc3CodecPolicy.shouldPreferFfmpegDecoder(MimeTypes.AUDIO_E_AC3_JOC, TvAc3TranscodeMode.SURROUND))
+        assertTrue(TvAc3CodecPolicy.shouldPreferFfmpegDecoder(MimeTypes.AUDIO_E_AC3, TvAc3TranscodeMode.SURROUND))
+        assertTrue(TvAc3CodecPolicy.shouldPreferFfmpegDecoder(MimeTypes.AUDIO_TRUEHD, TvAc3TranscodeMode.SURROUND))
+        assertFalse(TvAc3CodecPolicy.shouldPreferFfmpegDecoder(MimeTypes.AUDIO_AC3, TvAc3TranscodeMode.SURROUND))
+        assertFalse(TvAc3CodecPolicy.shouldPreferFfmpegDecoder(MimeTypes.AUDIO_AAC, TvAc3TranscodeMode.SURROUND))
+    }
+
+    @Test
+    fun `off mode never bypasses platform decoders`() {
+        assertFalse(TvAc3CodecPolicy.shouldPreferFfmpegDecoder(MimeTypes.AUDIO_E_AC3_JOC, TvAc3TranscodeMode.OFF))
+        assertFalse(TvAc3CodecPolicy.shouldPreferFfmpegDecoder(MimeTypes.AUDIO_E_AC3, TvAc3TranscodeMode.OFF))
+        assertFalse(TvAc3CodecPolicy.shouldPreferFfmpegDecoder(MimeTypes.AUDIO_AC3, TvAc3TranscodeMode.OFF))
+    }
+
+    @Test
+    fun `passthrough rule matches surround vs all vs off modes`() {
+        assertTrue(TvAc3CodecPolicy.passthroughAllowedWithTranscode(MimeTypes.AUDIO_AC3, TvAc3TranscodeMode.SURROUND))
+        assertTrue(TvAc3CodecPolicy.passthroughAllowedWithTranscode(MimeTypes.AUDIO_DTS, TvAc3TranscodeMode.SURROUND))
+        assertFalse(TvAc3CodecPolicy.passthroughAllowedWithTranscode(MimeTypes.AUDIO_E_AC3, TvAc3TranscodeMode.SURROUND))
+        assertFalse(TvAc3CodecPolicy.passthroughAllowedWithTranscode(MimeTypes.AUDIO_E_AC3_JOC, TvAc3TranscodeMode.SURROUND))
+
+        assertFalse(TvAc3CodecPolicy.passthroughAllowedWithTranscode(MimeTypes.AUDIO_AC3, TvAc3TranscodeMode.ALL))
+        assertFalse(TvAc3CodecPolicy.passthroughAllowedWithTranscode(MimeTypes.AUDIO_E_AC3_JOC, TvAc3TranscodeMode.ALL))
+
+        assertTrue(TvAc3CodecPolicy.passthroughAllowedWithTranscode(MimeTypes.AUDIO_E_AC3_JOC, TvAc3TranscodeMode.OFF))
+    }
+
+    @Test
+    fun `surround mode transcodes 6ch PCM while leaving 2ch stereo untouched`() {
+        assertTrue(
+            TvAc3CodecPolicy.shouldTranscodePcm(
+                sampleMimeType = MimeTypes.AUDIO_RAW,
+                channelCount = 6,
+                sampleRate = 48_000,
+                pcmEncoding = C.ENCODING_PCM_16BIT,
+                mode = TvAc3TranscodeMode.SURROUND,
+            ),
+        )
+        assertFalse(
+            TvAc3CodecPolicy.shouldTranscodePcm(
+                sampleMimeType = MimeTypes.AUDIO_RAW,
+                channelCount = 2,
+                sampleRate = 48_000,
+                pcmEncoding = C.ENCODING_PCM_16BIT,
+                mode = TvAc3TranscodeMode.SURROUND,
+            ),
+        )
+        assertTrue(
+            TvAc3CodecPolicy.shouldTranscodePcm(
+                sampleMimeType = MimeTypes.AUDIO_RAW,
+                channelCount = 2,
+                sampleRate = 48_000,
+                pcmEncoding = C.ENCODING_PCM_16BIT,
+                mode = TvAc3TranscodeMode.ALL,
+            ),
+        )
+        assertFalse(
+            TvAc3CodecPolicy.shouldTranscodePcm(
+                sampleMimeType = MimeTypes.AUDIO_RAW,
+                channelCount = 6,
+                sampleRate = 48_000,
+                pcmEncoding = C.ENCODING_PCM_16BIT,
+                mode = TvAc3TranscodeMode.OFF,
+            ),
+        )
+    }
+
+    @Test
+    fun `ac3 bitrate and sample rates follow spec`() {
+        assertEquals(640_000, Ac3Encoder.bitRateFor(6))
+        assertEquals(320_000, Ac3Encoder.bitRateFor(2))
+        assertEquals(listOf(48_000), Ac3Encoder.candidateAc3SampleRates(48_000))
+        assertEquals(listOf(44_100, 48_000), Ac3Encoder.candidateAc3SampleRates(44_100))
+        assertEquals(listOf(48_000), Ac3Encoder.candidateAc3SampleRates(96_000))
+    }
+}

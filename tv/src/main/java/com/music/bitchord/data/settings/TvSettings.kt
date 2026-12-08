@@ -17,6 +17,18 @@ enum class TvPlayerStyle(val label: String) {
     AMOLED("AMOLED"),
 }
 
+/** How Android TV converts decoded audio into a Dolby Digital (AC-3) bitstream. */
+enum class TvAc3TranscodeMode(val label: String) {
+    /** Transcodes multichannel PCM (>2 ch, e.g. Dolby Atmos E-AC-3) to 5.1 AC-3 (640 kbps). */
+    SURROUND("Surround Only"),
+
+    /** Transcodes all decoded PCM audio (stereo & surround) to AC-3, as in DreamPlayer. */
+    ALL("All Audio"),
+
+    /** Leaves decoded PCM / standard Media3 routing untouched. */
+    OFF("Off"),
+}
+
 /**
  * The Android TV app's own preferences. They live in the same preferences file
  * as [AppSettings] — `bitchord_settings` — under `tv_`-prefixed keys, so the
@@ -41,6 +53,7 @@ object TvSettings {
     val tvVideoAuto1080p = MutableStateFlow(true)
     val tvNavLayout = MutableStateFlow("left_rail")
     val tvPlayerStyle = MutableStateFlow(TvPlayerStyle.DEFAULT)
+    val tvAc3TranscodeMode = MutableStateFlow(TvAc3TranscodeMode.SURROUND)
 
     /** UI density/scale multiplier for the TV layout: 0.8 (Small) → 1.0 (Normal) → 1.2 (Large) → 1.4 (XL). */
     val tvUiScale = MutableStateFlow(1.0f)
@@ -66,6 +79,11 @@ object TvSettings {
         tvPlayerStyle.value = runCatching {
             TvPlayerStyle.valueOf(prefs.getString(KEY_TV_PLAYER_STYLE, null) ?: TvPlayerStyle.DEFAULT.name)
         }.getOrDefault(TvPlayerStyle.DEFAULT)
+        tvAc3TranscodeMode.value = runCatching {
+            TvAc3TranscodeMode.valueOf(
+                prefs.getString(KEY_TV_AC3_TRANSCODE_MODE, null) ?: TvAc3TranscodeMode.SURROUND.name,
+            )
+        }.getOrDefault(TvAc3TranscodeMode.SURROUND)
     }
 
     fun init(context: Context) {
@@ -162,6 +180,11 @@ object TvSettings {
     fun setTvPlayerStyle(style: TvPlayerStyle) {
         tvPlayerStyle.value = style
         save { putString(KEY_TV_PLAYER_STYLE, style.name) }
+    }
+
+    fun setTvAc3TranscodeMode(mode: TvAc3TranscodeMode) {
+        tvAc3TranscodeMode.value = mode
+        save { putString(KEY_TV_AC3_TRANSCODE_MODE, mode.name) }
     }
 
     /**
@@ -301,4 +324,5 @@ object TvSettings {
     private const val KEY_TV_VIDEO_AUTO_1080P = "tv_video_auto_1080p"
     private const val KEY_TV_NAV_LAYOUT = "tv_nav_layout"
     private const val KEY_TV_PLAYER_STYLE = "tv_player_style"
+    private const val KEY_TV_AC3_TRANSCODE_MODE = "tv_ac3_transcode_mode"
 }

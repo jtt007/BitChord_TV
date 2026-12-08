@@ -41,6 +41,7 @@ import com.music.bitchord.ui.tv.dialogs.TvEqualizerDialog
 import com.music.bitchord.ui.tv.dialogs.TvLyricsSourcesDialog
 import com.music.bitchord.ui.tv.dialogs.TvRefreshRateDialog
 import com.music.bitchord.ui.tv.dialogs.TvScrobbleDialog
+import com.music.bitchord.data.settings.TvAc3TranscodeMode
 import com.music.bitchord.data.settings.TvPlayerStyle
 import com.music.bitchord.ui.tv.dialogs.TvThemeDialog
 import com.music.bitchord.ui.tv.dialogs.TvUpdateDialog
@@ -78,6 +79,7 @@ fun TvSettingsScreen(
     val skipSilence by AppSettings.skipSilence.collectAsState()
     val eqEnabled by AppSettings.equalizerEnabled.collectAsState()
     val spatial by TvSettings.spatialAudioEnabled.collectAsState()
+    val ac3Transcode by TvSettings.tvAc3TranscodeMode.collectAsState()
     val loudness by AppSettings.loudnessNormalization.collectAsState()
     val usbDac by AppSettings.preferUsbDac.collectAsState()
     val syncedLyrics by AppSettings.syncedLyrics.collectAsState()
@@ -219,6 +221,35 @@ fun TvSettingsScreen(
                     value = onOff(loudness),
                     onFocused = { blurb = "Plays every song at the same perceived loudness." },
                     onClick = { AppSettings.setLoudnessNormalization(!loudness) },
+                )
+            }
+            item {
+                TvListRow(
+                    title = "Dolby Digital (AC-3) Transcode",
+                    value = ac3Transcode.label,
+                    onFocused = {
+                        blurb = when (ac3Transcode) {
+                            TvAc3TranscodeMode.SURROUND ->
+                                "Encodes multichannel audio (Dolby Atmos E-AC-3) to 5.1 AC-3 for HDMI receivers."
+                            TvAc3TranscodeMode.ALL ->
+                                "Encodes all decoded audio (stereo and surround) to AC-3, as in DreamPlayer."
+                            TvAc3TranscodeMode.OFF ->
+                                "Sends decoded PCM audio without re-encoding to AC-3."
+                        }
+                    },
+                    onClick = {
+                        val modes = TvAc3TranscodeMode.entries
+                        val next = modes[(ac3Transcode.ordinal + 1) % modes.size]
+                        TvSettings.setTvAc3TranscodeMode(next)
+                        blurb = when (next) {
+                            TvAc3TranscodeMode.SURROUND ->
+                                "Encodes multichannel audio (Dolby Atmos E-AC-3) to 5.1 AC-3 for HDMI receivers."
+                            TvAc3TranscodeMode.ALL ->
+                                "Encodes all decoded audio (stereo and surround) to AC-3, as in DreamPlayer."
+                            TvAc3TranscodeMode.OFF ->
+                                "Sends decoded PCM audio without re-encoding to AC-3."
+                        }
+                    },
                 )
             }
             item {
