@@ -46,7 +46,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: tv/src/main/cpp/ac3enc/prebuilt
-          key: ${{ runner.os }}-tv-ffmpeg-ac3-${{ inputs.all_abis != false && 'all' || 'arm' }}-${{ hashFiles('tools/build_ffmpeg_ac3_tv.sh') }}
+          key: ${{ runner.os }}-tv-ffmpeg-ac3-v2-${{ github.event_name == 'workflow_dispatch' && !inputs.all_abis && 'arm' || 'all' }}-${{ hashFiles('tools/build_ffmpeg_ac3_tv.sh') }}
 
       - name: Write local.properties
         run: |
@@ -91,7 +91,7 @@ jobs:
 
       - name: Build minimal FFmpeg (AC3 Encoder)
         env:
-          FFMPEG_ABIS: ${{ inputs.all_abis != false && 'arm64-v8a armeabi-v7a x86_64' || 'armeabi-v7a arm64-v8a' }}
+          FFMPEG_ABIS: ${{ github.event_name == 'workflow_dispatch' && !inputs.all_abis && 'armeabi-v7a arm64-v8a' || 'arm64-v8a armeabi-v7a x86_64' }}
         run: |
           export NDK_DIR="$ANDROID_HOME/ndk/27.0.12077973"
           chmod +x ./tools/build_ffmpeg_ac3_tv.sh
@@ -100,8 +100,8 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run TV unit tests
-        run: ./gradlew :tv:testProdDebugUnitTest
+      - name: Run TV & mobile unit tests
+        run: ./gradlew :tv:testProdDebugUnitTest :app:testDevDebugUnitTest
 
       - name: Build TV APKs
         env:
