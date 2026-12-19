@@ -138,14 +138,26 @@ jobs:
             exit 1
           fi
 
-      - name: Upload TV APK Artifacts
+      - name: Upload TV APK Artifact (armeabi-v7a)
         uses: actions/upload-artifact@v4
         with:
-          name: bitchord-tv-ac3-apks
+          name: bitchord-tv-armeabi-v7a-apk
+          path: |
+            tv/build/outputs/apk/prod/release/*armeabi-v7a*.apk
+            tv/build/outputs/apk/dev/debug/*armeabi-v7a*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload TV APK Artifacts (other ABIs)
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitchord-tv-other-apks
           path: |
             tv/build/outputs/apk/prod/release/*.apk
             tv/build/outputs/apk/dev/debug/*.apk
-          if-no-files-found: error
+            !tv/build/outputs/apk/prod/release/*armeabi-v7a*.apk
+            !tv/build/outputs/apk/dev/debug/*armeabi-v7a*.apk
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Upload test/build reports on failure
